@@ -122,6 +122,8 @@ textarea{min-height:88px;resize:vertical;line-height:1.7}
 .rt th,.rt td{border-bottom:1px solid #eee7dc;padding:7px 11px;text-align:start}
 .rt th{background:#efe6d8;font-weight:700}.rt tr.tot td{font-weight:700;background:#f7f2e8}
 .soon{text-align:center;padding:30px 10px}
+.hint{font-size:13px;color:var(--mute);margin:6px 2px 0;line-height:1.7;text-wrap:pretty}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .card.soon{background:transparent;border:1.5px dashed #cdbfae;box-shadow:none}
 .pr1{border-right:4px solid var(--bad)}.pr2{border-right:4px solid var(--brass)}.pr3{border-right:4px solid var(--info)}
 .x{position:sticky;top:0;float:left;z-index:3;width:36px;height:36px;border:0;border-radius:50%;background:#e4dacb;color:var(--steel);font-size:22px;line-height:1;cursor:pointer;transition:transform .15s,background .2s}
@@ -283,7 +285,9 @@ function computeDash(tools,units,loans,moves,today,dueDays){
   au.forEach(u=>{const b={toolId:u.toolId,unitId:u.id};
     if(u.status==='broken')A.push({...b,pri:2,kind:'broken'});
     if(u.status==='repair')A.push({...b,pri:3,kind:'repair'});
-    if(live(u)&&u.needsSharpening){st.sharp++;A.push({...b,pri:2,kind:'sharp'})}
+    if(live(u)&&(u.needsSharpening||u.needsService))st.sharp++;
+    if(live(u)&&u.needsSharpening)A.push({...b,pri:2,kind:'sharp'});
+    if(live(u)&&u.needsService)A.push({...b,pri:2,kind:'svcNeed'});
     if(live(u)&&u.nextDue){const d=dayDiff(today,u.nextDue);
       if(d<0){st.late++;A.push({...b,pri:1,kind:'svcLate',type:u.nextType,days:-d})}
       else if(d<=dueDays){st.soon++;A.push({...b,pri:3,kind:'svcSoon',type:u.nextType,days:d})}}});
@@ -313,12 +317,13 @@ function alertText(a){
     case 'broken':return ['ابزار خراب',nm];
     case 'repair':return ['در حال تعمیر',nm];
     case 'sharp':return ['نیاز به تیزکاری',nm];
+    case 'svcNeed':return ['نیاز به سرویس',nm];
     default:return ['موجودی کمتر از حداقل',nm+'<br>موجود '+nf.format(a.have)+' از حداقل '+nf.format(a.min)];}}
 function alertItem(a){const [ti,su]=alertText(a),p=PRI[a.pri];
   return '<button class="item pr'+a.pri+'" data-a="'+DASH.alerts.indexOf(a)+'"><span>'+ti+'<small>'+su+'</small></span><span class="chip '+p[1]+'">'+p[0]+'</span></button>';}
 function openAlert(a){if(!a)return;if(a.kind==='low')toolView(a.toolId);else if(a.loanId)loanView(a.loanId);else unitView(a.unitId)}
 let AP='0';
-const TKINDS={broken:['broken','ابزارهای خراب'],repair:['repair','در حال تعمیر'],sharp:['sharp','نیازمند تیزکاری'],late:['svcLate','سرویس‌های عقب‌افتاده'],soon:['svcSoon','سرویس‌های نزدیک موعد'],low:['low','کم‌موجودی']};
+const TKINDS={broken:['broken','ابزارهای خراب'],repair:['repair','در حال تعمیر'],sharp:[['sharp','svcNeed'],'نیاز به تیزکاری یا سرویس'],late:['svcLate','سرویس‌های عقب‌افتاده'],soon:['svcSoon','سرویس‌های نزدیک موعد'],low:['low','کم‌موجودی']};
 function openTile(k){
   if(k==='types'){location.hash='#tools';return}
   if(k==='loaned'){location.hash='#loans';return}
@@ -336,7 +341,7 @@ function openTile(k){
       document.querySelectorAll('#box .item[data-t]').forEach(b=>b.onclick=()=>toolView(+b.dataset.t));
     }
     $('tcl').onclick=closeModal;return}
-  const [kind,title]=TKINDS[k],list=D.alerts.filter(a=>a.kind===kind);
+  const [kind,title]=TKINDS[k],list=D.alerts.filter(a=>[].concat(kind).includes(a.kind));
   openModal('<h2>'+title+'</h2>'+(list.length?list.map(alertItem).join(''):empty)+done);
   $('tcl').onclick=closeModal;
   document.querySelectorAll('#box .item[data-a]').forEach(b=>b.onclick=()=>openAlert(DASH.alerts[+b.dataset.a]));}
@@ -356,7 +361,7 @@ async function pageHome(){
   const den=st.ready+st.broken+st.repair+st.loaned;let ki=0;
   const pc=x=>den?Math.max(x?6:0,100*x/den):0;
   const T=(k,n,l,cls,ic,pct)=>'<button class="tile'+(cls&&n?' '+cls:'')+'" data-k="'+k+'" style="--k:'+(ki++)+'"><span class="ti">'+svgIc(ic)+'</span><b data-n="'+n+'">'+nf.format(n)+'</b><span class="tl2">'+l+'</span>'+(pct!=null?'<i class="bar"><u style="width:'+Math.round(pct)+'%"></u></i>':'')+'</button>';
-  h+='<div class="grid">'+T('total',st.total,'کل اقلام','','stock')+T('types',st.types,'انواع ابزار','','categories')+T('ready',st.ready,'آماده استفاده','ok','check',pc(st.ready))+T('broken',st.broken,'خراب','bad','alert',pc(st.broken))+T('repair',st.repair,'در تعمیر','warn','tools',pc(st.repair))+T('sharp',st.sharp,'نیازمند تیزکاری','warn','sharp',pc(st.sharp))+T('late',st.late,'سرویس عقب‌افتاده','bad','clock')+T('soon',st.soon,'سرویس نزدیک موعد','warn','cal')+T('loaned',st.loaned,'در امانت','info','loans',pc(st.loaned))+T('low',st.low,'کم‌موجودی','bad','down',st.types?Math.max(st.low?6:0,100*st.low/st.types):0)+'</div>';
+  h+='<div class="grid">'+T('total',st.total,'کل اقلام','','stock')+T('types',st.types,'انواع ابزار','','categories')+T('ready',st.ready,'آماده استفاده','ok','check',pc(st.ready))+T('broken',st.broken,'خراب','bad','alert',pc(st.broken))+T('repair',st.repair,'در تعمیر','warn','tools',pc(st.repair))+T('sharp',st.sharp,'نیاز به تیزکاری یا سرویس','warn','sharp',pc(st.sharp))+T('late',st.late,'سرویس عقب‌افتاده','bad','clock')+T('soon',st.soon,'سرویس نزدیک موعد','warn','cal')+T('loaned',st.loaned,'در امانت','info','loans',pc(st.loaned))+T('low',st.low,'کم‌موجودی','bad','down',st.types?Math.max(st.low?6:0,100*st.low/st.types):0)+'</div>';
   h+='<h2>هشدارها</h2>'+(D.alerts.length?D.alerts.slice(0,5).map(alertItem).join('')+(D.alerts.length>5?'<a class="btn alt" href="#alerts" style="text-decoration:none;text-align:center;line-height:50px">مشاهده همه ('+nf.format(D.alerts.length)+')</a>':''):'<div class="card"><p>هشداری وجود ندارد.</p></div>');
   const rec=[...D.moves.map(m=>({at:m.at,m})),...D.svs.map(x=>({at:x.at,x}))].sort((a,b)=>b.at-a.at).slice(0,8);
   h+='<h2 style="margin-top:16px">آخرین فعالیت‌ها</h2>'+(rec.length?'<div class="card">'+rec.map(r=>{const o=r.m||r.x,t=D.tm.get(o.toolId),u=D.um.get(o.unitId),who='<b>'+esc(t&&t.name)+'</b>'+(u?' <span class="ltr">'+esc(u.code)+'</span>':'')+'<br>';
@@ -516,15 +521,16 @@ async function toolView(id){
   const SA=await statsAll(),s=SA.g(t.id),cc=cnt(t,s),lm2=locMap(ls);
   const myS=(await dbAll('services')).filter(x=>x.toolId===t.id),sum=f=>myS.filter(f).reduce((a,x)=>a+(x.cost||0),0);
   const costCard=myS.length?'<div class="card"><h3>هزینه‌های نگهداری (تومان)</h3>'+[['تیزکاری',sum(x=>x.type==='sharpen')],['تعمیر و تعویض قطعات',sum(x=>x.type==='repair'||x.type==='parts')],['مجموع هزینه نگهداری',sum(()=>true)]].map(r=>'<div class="row"><em>'+r[0]+'</em><b>'+nf.format(r[1])+'</b></div>').join('')+'</div>':'';
-  const extra='<div class="card"><h3>موجودی</h3>'+(t.kind==='consumable'?'<div class="row"><em>موجودی فعلی</em><b>'+nf.format(cc.ready)+' '+esc(t.unit)+'</b></div>':[['کل',cc.total],['سالم',s.ready],['خراب',s.broken],['در تعمیر',s.repair],['امانت',s.loaned],['مفقود',s.lost]].map(r=>'<div class="row"><em>'+r[0]+'</em><b>'+nf.format(r[1])+'</b></div>').join(''))+'</div>'
-   +(t.kind==='durable'&&SA.units.some(u=>u.toolId===t.id)?'<h3>واحدها</h3>'+SA.units.filter(u=>u.toolId===t.id).sort((a,b)=>a.id-b.id).map(u=>{const ul=lm2.get(u.locationId);return '<button class="item" data-u="'+u.id+'"><span><span class="ltr">'+esc(u.code)+'</span><small>'+(ul?esc(locPath(ul,lm2)):'محل نامشخص')+'</small></span><span class="chip c-'+u.status+'">'+ST[u.status]+'</span></button>'}).join(''):'')+costCard;
+  const noStock=t.kind==='durable'&&!SA.units.some(u=>u.toolId===t.id);
+  const extra=(noStock?'<div class="card warn"><h3>هنوز موجودی ثبت نشده</h3><p>برای ثبت تعمیر، سرویس یا تحویل، اول تعداد این ابزار را وارد کنید.</p><button class="btn" id="vIn">ثبت موجودی اولیه</button></div>':'')+'<div class="card"><h3>موجودی</h3>'+(t.kind==='consumable'?'<div class="row"><em>موجودی فعلی</em><b>'+nf.format(cc.ready)+' '+esc(t.unit)+'</b></div>':[['کل',cc.total],['سالم',s.ready],['خراب',s.broken],['در تعمیر',s.repair],['امانت',s.loaned],['مفقود',s.lost]].map(r=>'<div class="row"><em>'+r[0]+'</em><b>'+nf.format(r[1])+'</b></div>').join(''))+'</div>'
+   +(t.kind==='durable'&&SA.units.some(u=>u.toolId===t.id)?'<h3>واحدها</h3>'+SA.units.filter(u=>u.toolId===t.id).sort((a,b)=>a.id-b.id).map(u=>{const ul=lm2.get(u.locationId);return '<button class="item" data-u="'+u.id+'"><span><span class="ltr">'+esc(u.code)+'</span><small>'+(ul?esc(locPath(ul,lm2)):'بدون محل')+'</small></span><span class="chip c-'+u.status+'">'+ST[u.status]+'</span></button>'}).join(''):'')+costCard;
   openModal('<h2>'+esc(t.name)+(t.archived?' (آرشیو)':'')+'</h2>'+(imgs[0]?'<img class="big" id="vBig" src="'+imgs[0]+'">':'')+(imgs.length>1?'<div>'+imgs.map(s=>'<span class="th"><img src="'+s+'"></span>').join('')+'</div>':'')
    +'<div class="card">'+R.filter(r=>r[1]).map(r=>'<div class="row"><em>'+r[0]+'</em><b>'+r[1]+'</b></div>').join('')+'</div>'
    +extra+'<button class="btn" id="vMove">ثبت تراکنش موجودی</button><button class="btn alt" id="vEdit">ویرایش</button><button class="btn alt" id="vArc">'+(t.archived?'بازگردانی از آرشیو':'انتقال به آرشیو')+'</button><button class="btn bad" id="vDel">حذف</button><button class="btn alt" id="vClose">بستن</button>');
   document.querySelectorAll('#box .th img').forEach(i=>i.onclick=()=>{if($('vBig'))$('vBig').src=i.src});
-  $('vClose').onclick=closeModal;$('vEdit').onclick=()=>toolForm(t);$('vMove').onclick=()=>moveForm(t.id);
+  $('vClose').onclick=closeModal;$('vEdit').onclick=()=>toolForm(t);$('vMove').onclick=()=>moveForm(t.id);if($('vIn'))$('vIn').onclick=()=>moveForm(t.id);
   document.querySelectorAll('#box .item[data-u]').forEach(b=>b.onclick=()=>unitView(+b.dataset.u));
-  $('vArc').onclick=async()=>{await dbPut('tools',{...t,archived:!t.archived});closeModal();toast(t.archived?'بازگردانی شد':'به آرشیو منتقل شد');render();};
+  $('vArc').onclick=async()=>{if(!t.archived&&SA.units.some(u=>u.toolId===t.id&&u.status==='loaned')){toast('این ابزار امانت‌داده‌شده دارد. اول عودت را ثبت کنید');return}await dbPut('tools',{...t,archived:!t.archived});closeModal();toast(t.archived?'بازگردانی شد':'به آرشیو منتقل شد');render();};
   $('vDel').onclick=async()=>{
     let used=false;for(const s of ['units','stock_moves','services','loans'])if((await dbAll(s)).some(x=>x.toolId===t.id))used=true;
     if(used){toast('برای این ابزار سابقه ثبت شده و حذف نمی‌شود. آن را آرشیو کنید.');return}
@@ -533,7 +539,8 @@ async function toolView(id){
 
 async function toolForm(t){
   t=t||{name:'',code:'',categoryId:null,subcategory:'',brand:'',model:'',notes:'',specs:{},kind:'durable',unit:'عدد',minStock:'',locationId:null,purchasePrice:'',purchaseDate:'',images:[]};
-  const [cats,ls]=await Promise.all([dbAll('categories'),dbAll('locations')]);const lm=locMap(ls);
+  const [cats,ls,uAll,mAll]=await Promise.all([dbAll('categories'),dbAll('locations'),dbAll('units'),dbAll('stock_moves')]);const lm=locMap(ls);
+  const locked=!!t.id&&(uAll.some(u=>u.toolId===t.id)||mAll.some(m=>m.toolId===t.id));
   if(!cats.length){toast('اول یک دسته‌بندی بسازید');return}
   let specs={...(t.specs||{})},imgs=[...(t.images||[])],catId=t.categoryId;
   const locs=ls.map(x=>({id:x.id,p:locPath(x,lm)})).sort((a,b)=>a.p.localeCompare(b.p,'fa'));
@@ -543,10 +550,10 @@ async function toolForm(t){
    +'<label>دسته‌بندی *</label><select id="tCat"><option value="">انتخاب کنید</option>'+cats.map(c=>'<option value="'+c.id+'"'+(c.id===catId?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select>'
    +'<div id="tSpecs"></div>'
    +inp('tSub','زیرشاخه',t.subcategory)+inp('tBrand','برند',t.brand)+inp('tModel','مدل',t.model)
-   +'<label>نوع ابزار</label><select id="tKind">'+Object.keys(KIND).map(k=>'<option value="'+k+'"'+(k===t.kind?' selected':'')+'>'+KIND[k]+'</option>').join('')+'</select>'
-   +inp('tUnit','واحد شمارش (عدد، متر، بسته ...)',t.unit)+inp('tMin','حداقل موجودی',t.minStock,'type="number" inputmode="decimal" min="0" step="any"')
-   +'<label>محل نگهداری</label><select id="tLoc"><option value="">نامشخص</option>'+locs.map(o=>'<option value="'+o.id+'"'+(o.id===t.locationId?' selected':'')+'>'+esc(o.p)+'</option>').join('')+'</select>'
-   +inp('tPrice','قیمت خرید (تومان)',t.purchasePrice,'type="number" inputmode="numeric" min="0"')
+   +'<label>نوع ابزار</label><select id="tKind"'+(locked?' disabled':'')+'>'+Object.keys(KIND).map(k=>'<option value="'+k+'"'+(k===t.kind?' selected':'')+'>'+KIND[k]+'</option>').join('')+'</select>'
+   +(locked?'<div class="hint">نوع ابزار بعد از ثبت موجودی یا تراکنش قابل تغییر نیست.</div>':'')+inp('tUnit','واحد شمارش (عدد، متر، بسته ...)',t.unit)+inp('tMin','حداقل موجودی',t.minStock,'type="number" inputmode="decimal" min="0" step="any"')
+   +'<label>محل نگهداری (قفسه، اتاق، انبار ...)</label><select id="tLoc"><option value="">بدون محل</option>'+locs.map(o=>'<option value="'+o.id+'"'+(o.id===t.locationId?' selected':'')+'>'+esc(o.p)+'</option>').join('')+'</select>'
+   +'<div class="hint">محل‌ها را از «بیشتر ← انبار و محل» می‌سازید. اگر هنوز محلی ندارید، همین‌جا نام یک محل جدید بنویسید.</div>'+inp('tNewLoc','یا یک محل جدید (اختیاری)','')+'<div id="tInit"></div>'+inp('tPrice','قیمت خرید (تومان)',t.purchasePrice,'type="number" inputmode="numeric" min="0"')
    +'<label>تاریخ خرید</label>'+dateField('tPDate',t.purchaseDate)
    +'<label>توضیحات</label><textarea id="tNotes">'+esc(t.notes)+'</textarea>'
    +'<label>تصاویر (حداکثر ۶، اولین تصویر اصلی است؛ روی تصویر بزنید تا اصلی شود)</label><div id="tImgs"></div><input id="tFile" type="file" accept="image/*" multiple hidden><button class="btn alt" id="tAddImg">افزودن تصویر یا عکس گرفتن</button>'
@@ -555,6 +562,15 @@ async function toolForm(t){
     $('tSpecs').innerHTML=c&&c.fields.length?c.fields.map(f=>'<label>'+esc(f.label)+'</label><input data-k="'+f.key+'" type="'+f.type+'" '+(f.type==='number'?'inputmode="decimal" step="any" ':'')+'value="'+esc(specs[f.key]==null?'':specs[f.key])+'">').join(''):'';};
   const drawImgs=()=>{$('tImgs').innerHTML=imgs.map((u,i)=>'<span class="th'+(i?'':' main')+'"><img src="'+u+'" data-m="'+i+'"><button type="button" data-x="'+i+'">×</button></span>').join('');};
   drawSpecs();drawImgs();
+  const drawInit=()=>{const el=$('tInit');el.oninput=null;
+    if(t.id){el.innerHTML='<div class="hint">برای تغییر تعداد یا وضعیت، از «موجودی ← ثبت تراکنش» یا صفحه هر واحد استفاده کنید.</div>';return}
+    if($('tKind').value==='consumable'){el.innerHTML='<h3 style="margin-top:22px">موجودی اولیه</h3><label>مقدار موجود (اختیاری)</label><input id="iQty" type="number" inputmode="decimal" min="0" step="any" placeholder="مثلاً ۲۰">';return}
+    const f=(id,l,v)=>'<div><label>'+l+'</label><input id="'+id+'" type="number" inputmode="numeric" min="0" step="1" value="'+v+'"></div>';
+    el.innerHTML='<h3 style="margin-top:22px">موجودی اولیه و وضعیت</h3><label>تعداد کل</label><input id="iQty" type="number" inputmode="numeric" min="0" step="1" value="1"><p class="hint">بقیه سالم ثبت می‌شوند. فقط برای موارد ناسالم عدد وارد کنید.</p><div class="g2">'+f('iSharp','نیاز به تیزکاری',0)+f('iSvc','نیاز به سرویس',0)+f('iBrk','خراب',0)+f('iRep','در تعمیر',0)+'</div><div class="hint" id="iSum"></div>';
+    const upd=()=>{const g=id=>Math.max(0,Math.floor(+$(id).value||0)),tot=g('iQty'),bad=g('iSharp')+g('iSvc')+g('iBrk')+g('iRep');
+      $('iSum').textContent=bad>tot?'مجموع موارد ناسالم از تعداد کل بیشتر است':'سالم: '+nf.format(tot-bad)+' از '+nf.format(tot);$('iSum').style.color=bad>tot?'var(--bad)':''};
+    el.oninput=upd;upd();};
+  $('tKind').onchange=drawInit;drawInit();
   $('tCat').onchange=e=>{catId=e.target.value?+e.target.value:null;drawSpecs()};
   $('tSpecs').oninput=e=>{if(e.target.dataset.k)specs[e.target.dataset.k]=e.target.value};
   $('tImgs').onclick=e=>{const d=e.target.dataset;
@@ -573,8 +589,19 @@ async function toolForm(t){
     if(!code){let n=await getSet('toolSeq')||0;do{n++;code='T-'+String(n).padStart(4,'0')}while(all.some(x=>x.code===code));await setSet('toolSeq',n)}
     const sp={};document.querySelectorAll('#tSpecs input').forEach(i=>{if(i.value!=='')sp[i.dataset.k]=i.value});
     const num=v=>v===''?null:+v,lv=$('tLoc').value;
-    await dbPut('tools',{...t,name,code,categoryId:catId,subcategory:$('tSub').value.trim(),brand:$('tBrand').value.trim(),model:$('tModel').value.trim(),notes:$('tNotes').value.trim(),specs:sp,kind:$('tKind').value,unit:$('tUnit').value.trim()||'عدد',minStock:num($('tMin').value),locationId:lv?+lv:null,purchasePrice:num($('tPrice').value),purchaseDate:pd,images:imgs,archived:!!t.archived,createdAt:t.createdAt||Date.now()});
-    closeModal();toast('ذخیره شد');render();};}
+    const rec={...t,name,code,categoryId:catId,subcategory:$('tSub').value.trim(),brand:$('tBrand').value.trim(),model:$('tModel').value.trim(),notes:$('tNotes').value.trim(),specs:sp,kind:$('tKind').value,unit:$('tUnit').value.trim()||'عدد',minStock:num($('tMin').value),locationId:lv?+lv:null,purchasePrice:num($('tPrice').value),purchaseDate:pd,images:imgs,archived:!!t.archived,createdAt:t.createdAt||Date.now()};
+    let init;
+    if(!t.id){
+      const gi=id=>{const e=$(id);return e?Math.max(0,Math.floor(+e.value||0)):0};
+      if(rec.kind==='consumable'){const q=+($('iQty').value||0);if(!(q>=0)){toast('موجودی اولیه معتبر نیست');return}init={qty:q}}
+      else{const tot=gi('iQty'),sh=gi('iSharp'),sv=gi('iSvc'),bk=gi('iBrk'),rp=gi('iRep');
+        if(tot>200){toast('تعداد کل حداکثر ۲۰۰ است');return}
+        if(sh+sv+bk+rp>tot){toast('مجموع موارد ناسالم بیشتر از تعداد کل است');return}
+        init={tot,sharp:sh,svc:sv,broken:bk,repair:rp}}}
+    const nl=$('tNewLoc').value.trim();
+    if(nl){const dup=ls.find(x=>x.name===nl&&x.parentId==null);rec.locationId=dup?dup.id:await dbPut('locations',{name:nl,type:'محل اختصاصی',parentId:null})}
+    if(t.id){await dbPut('tools',rec);closeModal();toast('ذخیره شد');render();return}
+    try{await createTool(rec,init);closeModal();toast('ابزار و موجودی اولیه ثبت شد');render();}catch(e){toast(e.message||'ثبت انجام نشد')}};}
 
 /* ---------- موجودی و واحدهای فیزیکی ---------- */
 /*STOCK-START*/
@@ -639,11 +666,11 @@ async function unitView(id){
   const u=units.find(x=>x.id===id);if(!u)return;
   const t=tools.find(x=>x.id===u.toolId),lm=locMap(ls),l=lm.get(u.locationId);
   const ms=moves.filter(x=>x.unitId===id).sort((a,b)=>b.at-a.at);
-  openModal('<h2><span class="ltr">'+esc(u.code)+'</span></h2><div class="card"><div class="row"><em>ابزار</em><b>'+esc(t&&t.name)+'</b></div><div class="row"><em>وضعیت</em><span class="chip c-'+u.status+'">'+ST[u.status]+'</span></div><div class="row"><em>محل</em><b>'+(l?esc(locPath(l,lm)):'نامشخص')+'</b></div>'
+  openModal('<h2><span class="ltr">'+esc(u.code)+'</span></h2><div class="card"><div class="row"><em>ابزار</em><b>'+esc(t&&t.name)+'</b></div><div class="row"><em>وضعیت</em><span class="chip c-'+u.status+'">'+ST[u.status]+'</span></div><div class="row"><em>محل</em><b>'+(l?esc(locPath(l,lm)):'بدون محل')+'</b></div>'
    +(u.lastServiceDate?'<div class="row"><em>آخرین سرویس</em><b>'+fmtISO(u.lastServiceDate)+'</b></div>':'')
    +(u.nextDue?'<div class="row"><em>موعد بعدی ('+SV[u.nextType]+')</em><b style="color:'+(u.nextDue<todayISO()?'var(--bad)':'inherit')+'">'+fmtISO(u.nextDue)+'</b></div>':'')
-   +'<div class="row"><em>نیاز به تیزکاری</em><b>'+(u.needsSharpening?'بله':'خیر')+'</b></div>'+(lns.find(l=>l.unitId===id&&!l.returnedDate)?'<div class="row"><em>در امانت</em><b>'+esc(lns.find(l=>l.unitId===id&&!l.returnedDate).person)+'</b></div>':'')+'</div>'
-   +(u.status==='ready'?'<button class="btn" id="uLoan">تحویل به پرسنل</button>':'')+(u.status==='loaned'?'<button class="btn" id="uRet">ثبت عودت</button>':'')+'<button class="btn" id="uSvc">ثبت سرویس برای این واحد</button><button class="btn alt" id="uSharp">'+(u.needsSharpening?'برداشتن علامت نیاز به تیزکاری':'علامت‌گذاری: نیاز به تیزکاری')+'</button>'
+   +'<div class="row"><em>نیاز به تیزکاری</em><b>'+(u.needsSharpening?'بله':'خیر')+'</b></div><div class="row"><em>نیاز به سرویس</em><b>'+(u.needsService?'بله':'خیر')+'</b></div>'+(lns.find(l=>l.unitId===id&&!l.returnedDate)?'<div class="row"><em>در امانت</em><b>'+esc(lns.find(l=>l.unitId===id&&!l.returnedDate).person)+'</b></div>':'')+'</div>'
+   +(u.status==='ready'?'<button class="btn" id="uLoan">تحویل به پرسنل</button>':'')+(u.status==='loaned'?'<button class="btn" id="uRet">ثبت عودت</button>':'')+'<button class="btn" id="uSvc">ثبت سرویس برای این واحد</button><button class="btn alt" id="uSharp">'+(u.needsSharpening?'برداشتن علامت نیاز به تیزکاری':'علامت‌گذاری: نیاز به تیزکاری')+'</button><button class="btn alt" id="uSvN">'+(u.needsService?'برداشتن علامت نیاز به سرویس':'علامت‌گذاری: نیاز به سرویس')+'</button>'
    +'<h3>سرویس‌ها</h3>'+(svs.some(x=>x.unitId===id)?svs.filter(x=>x.unitId===id).sort((a,b)=>b.at-a.at).map(x=>svItem(x)).join(''):'<p style="color:var(--mute)">هنوز سرویسی ثبت نشده.</p>')
    +'<h3>تاریخچه موجودی این واحد</h3><div class="card">'+ms.map(m=>mvLine(m,lm)).join('')+'</div><button class="btn alt" id="uMove">ثبت تراکنش موجودی</button><button class="btn alt" id="uBack">بازگشت</button>');
   $('uBack').onclick=()=>toolView(u.toolId);$('uMove').onclick=()=>moveForm(u.toolId,u.id);
@@ -651,14 +678,15 @@ async function unitView(id){
   if($('uLoan'))$('uLoan').onclick=()=>loanForm(u.toolId,u.id);
   if($('uRet'))$('uRet').onclick=()=>{const l=lns.find(x=>x.unitId===id&&!x.returnedDate);if(l)returnForm(l.id);else toast('امانت بازی برای این واحد پیدا نشد')};
   $('uSharp').onclick=async()=>{await dbPut('units',{...u,needsSharpening:!u.needsSharpening});unitView(id)};
+  $('uSvN').onclick=async()=>{await dbPut('units',{...u,needsService:!u.needsService});unitView(id)};
   document.querySelectorAll('#box .item[data-s]').forEach(b=>b.onclick=()=>svcView(+b.dataset.s,()=>unitView(id)));}
 
 async function moveForm(toolId,unitId){
   const [tools,units,ls,SA]=await Promise.all([dbAll('tools'),dbAll('units'),dbAll('locations'),statsAll()]);
   const lm=locMap(ls),act=tools.filter(t=>!t.archived).sort((a,b)=>a.name.localeCompare(b.name,'fa'));
   if(!act.length){toast('اول یک ابزار ثبت کنید');return}
-  const lopts=sel=>'<option value="">نامشخص</option>'+ls.map(x=>({id:x.id,p:locPath(x,lm)})).sort((a,b)=>a.p.localeCompare(b.p,'fa')).map(o=>'<option value="'+o.id+'"'+(o.id===sel?' selected':'')+'>'+esc(o.p)+'</option>').join('');
-  openModal('<h2>ثبت تراکنش موجودی</h2><label>ابزار</label><select id="mTool">'+act.map(t=>'<option value="'+t.id+'"'+(t.id===toolId?' selected':'')+'>'+esc(t.name)+' ('+esc(t.code)+')</option>').join('')+'</select><label>نوع تراکنش</label><select id="mType"></select><div id="mDyn"></div><label>توضیحات</label><input id="mNote"><button class="btn" id="mSave">ثبت</button><button class="btn alt" id="mCancel">بستن</button>');
+  const lopts=sel=>'<option value="">بدون محل</option>'+ls.map(x=>({id:x.id,p:locPath(x,lm)})).sort((a,b)=>a.p.localeCompare(b.p,'fa')).map(o=>'<option value="'+o.id+'"'+(o.id===sel?' selected':'')+'>'+esc(o.p)+'</option>').join('');
+  openModal('<h2>ثبت تراکنش موجودی</h2><label>ابزار</label><select id="mTool">'+act.map(t=>'<option value="'+t.id+'"'+(t.id===toolId?' selected':'')+'>'+esc(t.name)+' ('+esc(t.code)+')</option>').join('')+'</select><div class="hint" id="mInfo"></div><label>نوع تراکنش</label><select id="mType"></select><div id="mDyn"></div><label>توضیحات</label><input id="mNote"><button class="btn" id="mSave">ثبت</button><button class="btn alt" id="mCancel">بستن</button>');
   const cur=()=>act.find(t=>t.id==$('mTool').value);
   const drawDyn=()=>{const t=cur(),ty=$('mType').value,dur=t.kind==='durable';let h='';
     if(ty==='in'||ty==='buy'){
@@ -672,7 +700,15 @@ async function moveForm(toolId,unitId){
     }else if(ty==='move')h+='<label>محل جدید</label><select id="mLoc">'+lopts(t.locationId)+'</select>';
     else h+='<p>موجودی فعلی: '+nf.format(SA.g(t.id).bal)+' '+esc(t.unit)+'</p><label>مقدار ('+esc(t.unit)+')</label><input id="mQty" type="number" inputmode="decimal" min="0" step="any" value="1">';
     $('mDyn').innerHTML=h;};
-  const drawType=()=>{const t=cur();$('mType').innerHTML=(t.kind==='durable'?MTD:MTC).map(k=>'<option value="'+k+'">'+MT[k]+'</option>').join('');drawDyn();};
+  const okTypes=t=>{const dur=t.kind==='durable',us=units.filter(u=>u.toolId===t.id),bal=SA.g(t.id).bal;
+    return (dur?MTD:MTC).filter(k=>k==='in'||k==='buy'||(dur?us.some(u=>FROM[k].includes(u.status)):(k==='move'||bal>0)))};
+  let first=true;
+  const drawType=()=>{const t=cur(),s=SA.g(t.id),dur=t.kind==='durable',ks=okTypes(t);
+    const parts=dur?[['سالم',s.ready],['خراب',s.broken],['در تعمیر',s.repair],['امانت',s.loaned],['مفقود',s.lost]].filter(x=>x[1]).map(x=>nf.format(x[1])+' '+x[0]):[nf.format(s.bal)+' '+t.unit];
+    $('mInfo').textContent=dur&&!parts.length?'این ابزار هنوز موجودی ندارد. با «ورود موجودی» یا «خرید جدید» تعداد را ثبت کنید.':'وضعیت فعلی: '+parts.join('، ');
+    $('mType').innerHTML=ks.map(k=>'<option value="'+k+'">'+MT[k]+'</option>').join('');
+    if(first&&unitId&&t.id===toolId){const k=ks.find(x=>x!=='in'&&x!=='buy');if(k)$('mType').value=k}
+    first=false;drawDyn();};
   $('mTool').onchange=drawType;$('mType').onchange=drawDyn;drawType();
   $('mCancel').onclick=closeModal;
   $('mSave').onclick=async()=>{
@@ -701,6 +737,7 @@ function applyService(m){return new Promise((ok,fail)=>{
     const at=Date.now();S.add({...m,statusBefore:u.status,at});
     const nu={...u,status:to,lastServiceDate:(u.lastServiceDate&&u.lastServiceDate>m.date)?u.lastServiceDate:m.date};
     if(m.type==='sharpen')nu.needsSharpening=false;
+    if(['periodic','repair','parts','calib','clean'].includes(m.type))nu.needsService=false;
     if(m.nextDate){nu.nextDue=m.nextDate;nu.nextType=m.nextType||m.type}
     else if(u.nextType===m.type){nu.nextDue=null;nu.nextType=null}
     U.put(nu);
@@ -737,7 +774,7 @@ async function svcView(id,back){
 async function svcForm(toolId,unitId){
   const [tools,units]=await Promise.all([dbAll('tools'),dbAll('units')]);
   const du=tools.filter(t=>t.kind==='durable'&&!t.archived&&units.some(u=>u.toolId===t.id&&OKS.includes(u.status))).sort((a,b)=>a.name.localeCompare(b.name,'fa'));
-  if(!du.length){toast('ابزار بادوام با واحد قابل سرویس وجود ندارد. اول موجودی ثبت کنید');return}
+  if(!du.length){toast('اول باید تعداد ابزار ثبت شده باشد (صفحه ابزارها ← ابزار ← ثبت موجودی اولیه)');return}
   const so=(arr,sel)=>arr.map(k=>'<option value="'+k+'"'+(k===sel?' selected':'')+'>'+(SV[k]||ST[k])+'</option>').join('');
   let bImg='',aImg='';
   openModal('<h2>ثبت سرویس</h2><label>ابزار</label><select id="sTool">'+du.map(t=>'<option value="'+t.id+'"'+(t.id===toolId?' selected':'')+'>'+esc(t.name)+' ('+esc(t.code)+')</option>').join('')+'</select><label>کدام واحد؟</label><select id="sUnit"></select>'
@@ -824,7 +861,7 @@ async function loanView(id){
 async function loanForm(toolId,unitId){
   const [tools,units,loans]=await Promise.all([dbAll('tools'),dbAll('units'),dbAll('loans')]);
   const du=tools.filter(t=>t.kind==='durable'&&!t.archived&&units.some(u=>u.toolId===t.id&&u.status==='ready')).sort((a,b)=>a.name.localeCompare(b.name,'fa'));
-  if(!du.length){toast('ابزار سالم و آماده‌ای برای تحویل وجود ندارد');return}
+  if(!du.length){toast('ابزار سالم و آماده‌ای برای تحویل وجود ندارد. تعداد و وضعیت ابزارها را بررسی کنید');return}
   const people=[...new Set(loans.map(l=>l.person))];
   openModal('<h2>تحویل ابزار به پرسنل</h2><label>ابزار</label><select id="aTool">'+du.map(t=>'<option value="'+t.id+'"'+(t.id===toolId?' selected':'')+'>'+esc(t.name)+' ('+esc(t.code)+')</option>').join('')+'</select><label>کدام واحدها؟ (تعداد تحویلی = تعداد انتخاب‌شده‌ها)</label><div id="aUnits"></div>'
    +'<label>نام تحویل‌گیرنده *</label><input id="aPer" list="aPl" autocomplete="off"><datalist id="aPl">'+people.map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'
@@ -984,6 +1021,25 @@ function runReport(){
     if(fl.includes('s')&&RF.status)p.push('وضعیت: '+ST[RF.status]);
     $('printArea').innerHTML='<h2>'+esc(RCUR.title)+'</h2><p>'+esc(p.join(' | '))+'<br>تاریخ تهیه گزارش: '+fmtDate.format(Date.now())+'</p>'+tableHtml(RCUR,true);
     window.print();};}
+
+/*INIT-START*/
+function createTool(tool,init){return new Promise((ok,fail)=>{
+  const tx=db.transaction(['tools','units','stock_moves'],'readwrite'),T=tx.objectStore('tools'),U=tx.objectStore('units'),M=tx.objectStore('stock_moves');
+  tx.oncomplete=()=>ok();tx.onabort=()=>fail(tx.error||new Error('ثبت انجام نشد'));
+  const at=Date.now();
+  T.add(tool).onsuccess=e=>{const id=e.target.result;
+    if(tool.kind==='consumable'){if(init.qty>0)M.add({toolId:id,type:'in',qty:init.qty,note:'ثبت اولیه',at});return}
+    const plan=[];
+    for(let i=0;i<init.broken;i++)plan.push({status:'broken',n:'خراب'});
+    for(let i=0;i<init.repair;i++)plan.push({status:'repair',n:'در تعمیر'});
+    for(let i=0;i<init.sharp;i++)plan.push({status:'ready',sharp:true,n:'نیاز به تیزکاری'});
+    for(let i=0;i<init.svc;i++)plan.push({status:'ready',svc:true,n:'نیاز به سرویس'});
+    while(plan.length<init.tot)plan.push({status:'ready'});
+    let seq=0;
+    plan.forEach(p=>{seq++;const code=tool.code+'-'+String(seq).padStart(2,'0');
+      U.add({toolId:id,code,status:p.status,locationId:tool.locationId,needsSharpening:!!p.sharp,needsService:!!p.svc,createdAt:at}).onsuccess=ev=>M.add({toolId:id,unitId:ev.target.result,type:'in',qty:1,toLocId:tool.locationId,note:'ثبت اولیه'+(p.n?' - '+p.n:''),at})});
+    T.put({...tool,id,unitSeq:seq});};});}
+/*INIT-END*/
 
 /* ---------- مسیریابی ---------- */
 async function render(){
